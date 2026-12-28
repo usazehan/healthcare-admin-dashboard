@@ -1,0 +1,327 @@
+{
+  "description": "Synthetic test fixture only. Load directly into a disposable database. Preserve IDs and set the next generated ID above 110.",
+  "clock": "2030-01-15T16:00:00Z",
+  "clinicZone": "America/Chicago",
+  "query": {
+    "from": "2030-01-15T06:00:00Z",
+    "to": "2030-01-16T06:00:00Z",
+    "pageSize": 3
+  },
+  "appointments": [
+    {
+      "id": "101",
+      "patientId": "P-01",
+      "providerId": "DR-A",
+      "startTime": "2030-01-15T14:00:00Z",
+      "endTime": "2030-01-15T14:30:00Z",
+      "type": "CONSULTATION",
+      "status": "COMPLETED",
+      "version": 2,
+      "reason": "Synthetic visit 101",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-15T14:30:00Z"
+    },
+    {
+      "id": "102",
+      "patientId": "P-02",
+      "providerId": "DR-A",
+      "startTime": "2030-01-15T14:30:00Z",
+      "endTime": "2030-01-15T15:00:00Z",
+      "type": "FOLLOW_UP",
+      "status": "NO_SHOW",
+      "version": 2,
+      "reason": "Synthetic visit 102",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-15T15:00:00Z"
+    },
+    {
+      "id": "103",
+      "patientId": "P-01",
+      "providerId": "DR-B",
+      "startTime": "2030-01-15T15:00:00Z",
+      "endTime": "2030-01-15T15:30:00Z",
+      "type": "CHECK_UP",
+      "status": "CANCELLED",
+      "version": 2,
+      "reason": "Synthetic visit 103",
+      "notes": "",
+      "cancellationReason": "Demo scheduling change",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-13T20:00:00Z"
+    },
+    {
+      "id": "104",
+      "patientId": "P-03",
+      "providerId": "DR-A",
+      "startTime": "2030-01-15T17:00:00Z",
+      "endTime": "2030-01-15T17:30:00Z",
+      "type": "CONSULTATION",
+      "status": "CONFIRMED",
+      "version": 2,
+      "reason": "Synthetic visit 104",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-13T20:00:00Z"
+    },
+    {
+      "id": "105",
+      "patientId": "P-04",
+      "providerId": "DR-B",
+      "startTime": "2030-01-15T17:00:00Z",
+      "endTime": "2030-01-15T17:20:00Z",
+      "type": "SPECIALIST",
+      "status": "SCHEDULED",
+      "version": 1,
+      "reason": "Synthetic visit 105",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-10T13:00:00Z"
+    },
+    {
+      "id": "106",
+      "patientId": "P-01",
+      "providerId": "DR-A",
+      "startTime": "2030-01-15T19:00:00Z",
+      "endTime": "2030-01-15T19:20:00Z",
+      "type": "FOLLOW_UP",
+      "status": "SCHEDULED",
+      "version": 1,
+      "reason": "Synthetic visit 106",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-10T13:00:00Z"
+    },
+    {
+      "id": "107",
+      "patientId": "P-05",
+      "providerId": "DR-B",
+      "startTime": "2030-01-15T22:00:00Z",
+      "endTime": "2030-01-15T22:30:00Z",
+      "type": "CONSULTATION",
+      "status": "SCHEDULED",
+      "version": 1,
+      "reason": "Synthetic visit 107",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-10T13:00:00Z"
+    },
+    {
+      "id": "108",
+      "patientId": "P-06",
+      "providerId": "DR-A",
+      "startTime": "2030-01-16T06:00:00Z",
+      "endTime": "2030-01-16T06:30:00Z",
+      "type": "CHECK_UP",
+      "status": "SCHEDULED",
+      "version": 1,
+      "reason": "Synthetic visit 108",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-10T13:00:00Z"
+    },
+    {
+      "id": "109",
+      "patientId": "P-01",
+      "providerId": "DR-A",
+      "startTime": "2030-01-15T05:30:00Z",
+      "endTime": "2030-01-15T06:00:00Z",
+      "type": "FOLLOW_UP",
+      "status": "COMPLETED",
+      "version": 2,
+      "reason": "Synthetic visit 109",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-15T06:00:00Z"
+    },
+    {
+      "id": "110",
+      "patientId": "P-07",
+      "providerId": "DR-B",
+      "startTime": "2030-01-15T06:00:00Z",
+      "endTime": "2030-01-15T06:30:00Z",
+      "type": "CONSULTATION",
+      "status": "COMPLETED",
+      "version": 2,
+      "reason": "Synthetic visit 110",
+      "notes": "",
+      "cancellationReason": "",
+      "createdAt": "2030-01-10T13:00:00Z",
+      "updatedAt": "2030-01-15T06:30:00Z"
+    }
+  ],
+  "expected": {
+    "pages": [
+      [
+        "110",
+        "101",
+        "102"
+      ],
+      [
+        "103",
+        "104",
+        "105"
+      ],
+      [
+        "106",
+        "107"
+      ]
+    ],
+    "summary": {
+      "total": 8,
+      "scheduled": 3,
+      "confirmed": 1,
+      "completed": 2,
+      "cancelled": 1,
+      "noShow": 1,
+      "noShowRate": 0.3333333333333333
+    },
+    "providerA": {
+      "total": 4,
+      "scheduled": 1,
+      "confirmed": 1,
+      "completed": 1,
+      "cancelled": 0,
+      "noShow": 1,
+      "noShowRate": 0.5
+    },
+    "scheduledOnly": {
+      "total": 3,
+      "scheduled": 3,
+      "confirmed": 0,
+      "completed": 0,
+      "cancelled": 0,
+      "noShow": 0,
+      "noShowRate": null
+    },
+    "providerAPatient01": [
+      "101",
+      "106"
+    ],
+    "historyPatient01": [
+      "103",
+      "101"
+    ],
+    "historyPatient01ProviderA": [
+      "101"
+    ],
+    "previews": [
+      {
+        "appointmentId": "104",
+        "version": 2,
+        "probability": 0.2,
+        "riskLevel": "LOW",
+        "modelVersion": "demo-v1",
+        "simulated": true
+      },
+      {
+        "appointmentId": "106",
+        "version": 1,
+        "probability": 0.4,
+        "riskLevel": "MEDIUM",
+        "modelVersion": "demo-v1",
+        "simulated": true
+      },
+      {
+        "appointmentId": "107",
+        "version": 1,
+        "probability": 0.7,
+        "riskLevel": "HIGH",
+        "modelVersion": "demo-v1",
+        "simulated": true
+      }
+    ],
+    "pagesSize5": [
+      [
+        "110",
+        "101",
+        "102",
+        "103",
+        "104"
+      ],
+      [
+        "105",
+        "106",
+        "107"
+      ]
+    ],
+    "panelHistoryPatient01": [
+      "103",
+      "101",
+      "109"
+    ],
+    "panelHistoryPatient01ProviderA": [
+      "101",
+      "109"
+    ],
+    "predictionRequest104": {
+      "appointment_id": "104",
+      "start_time": "2030-01-15T17:00:00Z",
+      "type": 1,
+      "additional_data": {
+        "schema_version": "demo-v1",
+        "day_of_week": "2",
+        "time_of_day": "660",
+        "appointment_type": "1"
+      }
+    }
+  },
+  "createRequest": {
+    "patientId": "P-08",
+    "providerId": "DR-A",
+    "startTime": "2030-01-15T11:30:00-06:00",
+    "endTime": "2030-01-15T11:50:00-06:00",
+    "type": "FOLLOW_UP",
+    "reason": "Demo booking",
+    "notes": ""
+  },
+  "conflictResponse": {
+    "code": "SLOT_CONFLICT",
+    "message": "This time is no longer available.",
+    "requestId": "req-17"
+  },
+  "workflow": {
+    "confirmRequest": {
+      "status": "CONFIRMED",
+      "expectedVersion": 1
+    },
+    "editRequest": {
+      "startTime": "2030-01-15T12:00:00-06:00",
+      "endTime": "2030-01-15T12:20:00-06:00",
+      "type": "FOLLOW_UP",
+      "reason": "Demo booking",
+      "notes": "",
+      "expectedVersion": 2
+    },
+    "conflictingEditRequest": {
+      "startTime": "2030-01-15T11:10:00-06:00",
+      "endTime": "2030-01-15T11:30:00-06:00",
+      "type": "FOLLOW_UP",
+      "reason": "Demo booking",
+      "notes": "",
+      "expectedVersion": 3
+    },
+    "cancelRequest": {
+      "cancellationReason": "Demo change of plans",
+      "expectedVersion": 3
+    },
+    "afterCancel": {
+      "total": 9,
+      "scheduled": 3,
+      "confirmed": 1,
+      "completed": 2,
+      "cancelled": 2,
+      "noShow": 1,
+      "noShowRate": 0.3333333333333333
+    }
+  }
+}

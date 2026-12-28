@@ -1,0 +1,22 @@
+# HAD-03 · Make the daily list, counts and history agree
+
+**Requires** HAD-02. **Change surface** — Kotlin repository, application service, gRPC handlers, `util/PaginationUtils.kt` and the list validator. Reuse the existing appointment and common proto messages. Follow the ID and instant rules in [HAD-02](02-appointments.md). Implement `GetAppointmentHistory`.
+
+## Query behavior
+
+1. Require offset-aware `from` and `to` instants, mapped to `date_range.start_date` and `end_date`. Replace the inclusive `Between` method with `start >= from AND start < to`. An overnight visit belongs to its start day. Require `from < to`. Compute each day from two successive local midnights in the configured clinic zone.
+2. Allow a day with no patient or provider filter. Replace the validator’s unconditional patient-or-provider requirement. Intersect the caller’s authorized scope with optional exact patient ID, provider ID, type and status filters before counting or paging. Reject nonempty `resource_id`. An omitted filter means any value. Proto3 zero enum values and empty scalar ID filters mean omitted. Reject unrecognized enum numbers. HTTP rejects explicit blanks and unspecified enums.
+3. Sort schedule by `(start_time ASC, id ASC)` with numeric IDs. Return the filtered total, page contents, `has_more` and `next_page_token`. Default to 25 when absent or proto zero. HTTP accepts 1–100 when supplied. Reject negative or oversized sizes. Use the same paging rules for history. Tokens are zero-based decimal page indices in `0..2147483647`. Empty or absent means index zero. Reject signs, whitespace, non-digits and overflow. Compute the offset in 64-bit arithmetic and handle out-of-range pages before passing offsets to the ORM. Return the next index as a decimal string only when another page exists. Otherwise return an empty token and false. A valid page beyond the end returns an empty list with the original total.
+4. Build one shared filter for list and summary. Implement a service-level summary here. In HAD-05 the HTTP adapter returns all five counts, total and `noShowRate` over the full filtered set. Compute `NO_SHOW / (COMPLETED + NO_SHOW)` as a fraction. A zero denominator returns JSON `null`. Cancelled and outstanding visits never enter that denominator. Use recorded status only. Return all counts as zero for an empty filter result. Do not round the fraction for display on the server.
+5. History requires an exact patient ID and the same range validation as list. Include only starts in `[from,min(to,now))`, even if cancelled. An entirely future range is empty. Apply the same access scope. Sort newest first, then numeric ID descending. Return the existing history projection, deriving `no_show` from status. Leave `provider_name` blank when unresolved. Omit notes and reasons from both history and schedule projections, including gRPC. Keep free text for detail reads. Never mix in another patient's visits.
+
+## Acceptance
+
+Use [the fixed clinic day](examples/clinic-day.json). Add a test-only loader for a disposable database, since booking validation correctly rejects past dates. Set the next generated ID above 110. Reuse the injectable Spring clock from HAD-02. In HAD-06, pin the browser test clock to the same instant. Allow test setup to advance it without adding any public clock or seed endpoint.
+
+- [ ] **03a** Unfiltered, the day returns 8 visits. Page size 3 yields IDs `110,101,102` then `103,104,105` then `106,107`. Include the lower midnight and exclude the next. Successive next tokens are `"1"`, `"2"` and `""`. A fourth page returns zero items, total 8 and no next token.
+- [ ] **03b** Counts are 3 scheduled, 1 confirmed, 2 completed, 1 cancelled and 1 no-show. The outcome rate is 1/3. Filtering to scheduled yields 3 and a null rate. `DR-A` plus `P-01` yields only `101,106`.
+- [ ] **03c** History for `P-01` in that day is `103,101`. With `DR-A` scope it contains only `101`. Repeat the unfiltered list with page size 5. At the 11:00 tie, page one ends at `104` and page two starts at `105`. Test invalid ranges, bad tokens, all filter types, missing pagination, and a history row starting exactly at now, which must be excluded.
+- [ ] **03d** In `America/Chicago`, the days beginning 2030-03-10 and 2030-11-03 span 23 and 25 hours. Consecutive queries never duplicate or skip a midnight appointment.
+
+Run `./gradlew :backend:core:appointment-service:test`. Include generated-client and PostgreSQL tests. Pass a scope explicitly in service tests until HAD-04 supplies authenticated identities.
