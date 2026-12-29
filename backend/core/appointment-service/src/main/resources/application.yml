@@ -1,29 +1,37 @@
 spring:
+  # Supply SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD.
+  # With no embedded database or fallback URL, missing configuration fails startup.
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/healthcare}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+      minimum-idle: 1
+      data-source-properties:
+        connectTimeout: 2
+        socketTimeout: 3
+  sql:
+    init:
+      mode: never
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
 
 server:
-  port: ${SERVER_PORT:8081}
+  address: 127.0.0.1
+  port: 8080
+  shutdown: graceful
 
 grpc:
   server:
-    port: ${GRPC_SERVER_PORT:9090}
+    address: 127.0.0.1
+    port: 9090
 
+# Reserved for HAD-08. No prediction client is created in this release.
 ml:
   service:
-    url: localhost
-    port: 5000
-    
-logging:
-  level:
-    com.healthcare.appointment: ${LOG_LEVEL:DEBUG} 
+    url: prediction-service
+    port: 50051

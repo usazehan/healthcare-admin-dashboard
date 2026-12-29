@@ -1,6 +1,5 @@
 package com.healthcare.appointment.grpc
 
-import com.healthcare.appointment.client.MLService
 import com.healthcare.appointment.model.Appointment
 import com.healthcare.appointment.model.AppointmentStatus
 import com.healthcare.appointment.service.AppointmentService
@@ -12,9 +11,11 @@ import com.healthcare.appointment.v1.AppointmentServiceGrpc
 import com.healthcare.common.v1.PaginationResponse
 import io.grpc.Status
 import io.grpc.stub.StreamObserver
+import java.sql.SQLException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.runBlocking
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 /**
@@ -23,9 +24,24 @@ import org.springframework.stereotype.Service
  */
 @Service
 class AppointmentGrpcService(
-        private val appointmentService: AppointmentService,
-        private val MLService: MLService
+    private val appointmentService: AppointmentService
 ) : AppointmentServiceGrpc.AppointmentServiceImplBase() {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val sqlStatePattern = Regex("[0-9A-Z]{5}")
+
+    private fun StreamObserver<*>.internalError(operation: String, description: String, failure: Exception) {
+        // Bound the cause walk and never pass a throwable or its message to the logger.
+        val sqlState = generateSequence<Throwable>(failure) { it.cause }
+            .take(10)
+            .filterIsInstance<SQLException>()
+            .mapNotNull { it.sqlState }
+            .firstOrNull { sqlStatePattern.matches(it) }
+        log.error(
+            "Appointment RPC failed operation={} exception={} sqlState={}",
+            operation, failure.javaClass.simpleName, sqlState ?: "unavailable"
+        )
+        onError(Status.INTERNAL.withDescription(description).asRuntimeException())
+    }
 
     /** Creates a new appointment based on the provided request. */
     override fun createAppointment(
@@ -53,12 +69,8 @@ class AppointmentGrpcService(
             val result = runBlocking { appointmentService.createAppointment(domainAppointment) }
             responseObserver.onNext(result.toProto())
             responseObserver.onCompleted()
-        } catch (e: Exception) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error creating appointment: ${e.message}")
-                            .asRuntimeException()
-            )
+        } catch (failure: Exception) {
+            responseObserver.internalError("CreateAppointment", "Error creating appointment", failure)
         }
     }
 
@@ -72,7 +84,7 @@ class AppointmentGrpcService(
             if (appointment == null) {
                 responseObserver.onError(
                         Status.NOT_FOUND
-                                .withDescription("Appointment not found with ID: ${request.id}")
+                                .withDescription("Appointment not found")
                                 .asRuntimeException()
                 )
                 return
@@ -80,12 +92,8 @@ class AppointmentGrpcService(
 
             responseObserver.onNext(appointment.toProto())
             responseObserver.onCompleted()
-        } catch (e: Exception) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error fetching appointment: ${e.message}")
-                            .asRuntimeException()
-            )
+        } catch (failure: Exception) {
+            responseObserver.internalError("GetAppointment", "Error fetching appointment", failure)
         }
     }
 
@@ -127,12 +135,8 @@ class AppointmentGrpcService(
 
             responseObserver.onNext(response)
             responseObserver.onCompleted()
-        } catch (e: Exception) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error listing appointments: ${e.message}")
-                            .asRuntimeException()
-            )
+        } catch (failure: Exception) {
+            responseObserver.internalError("ListAppointments", "Error listing appointments", failure)
         }
     }
 
@@ -146,7 +150,7 @@ class AppointmentGrpcService(
             if (existingAppointment == null) {
                 responseObserver.onError(
                         Status.NOT_FOUND
-                                .withDescription("Appointment not found with ID: ${request.id}")
+                                .withDescription("Appointment not found")
                                 .asRuntimeException()
                 )
                 return
@@ -174,12 +178,8 @@ class AppointmentGrpcService(
             val result = runBlocking { appointmentService.createAppointment(updatedAppointment) }
             responseObserver.onNext(result.toProto())
             responseObserver.onCompleted()
-        } catch (e: Exception) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error updating appointment: ${e.message}")
-                            .asRuntimeException()
-            )
+        } catch (failure: Exception) {
+            responseObserver.internalError("UpdateAppointment", "Error updating appointment", failure)
         }
     }
 
@@ -193,7 +193,7 @@ class AppointmentGrpcService(
             if (appointment == null) {
                 responseObserver.onError(
                         Status.NOT_FOUND
-                                .withDescription("Appointment not found with ID: ${request.id}")
+                                .withDescription("Appointment not found")
                                 .asRuntimeException()
                 )
                 return
@@ -216,12 +216,8 @@ class AppointmentGrpcService(
 
             responseObserver.onNext(updatedAppointment.toProto())
             responseObserver.onCompleted()
-        } catch (e: Exception) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error cancelling appointment: ${e.message}")
-                            .asRuntimeException()
-            )
+        } catch (failure: Exception) {
+            responseObserver.internalError("CancelAppointment", "Error cancelling appointment", failure)
         }
     }
 
@@ -235,7 +231,7 @@ class AppointmentGrpcService(
             if (appointment == null) {
                 responseObserver.onError(
                         Status.NOT_FOUND
-                                .withDescription("Appointment not found with ID: ${request.id}")
+                                .withDescription("Appointment not found")
                                 .asRuntimeException()
                 )
                 return
@@ -258,66 +254,17 @@ class AppointmentGrpcService(
 
             responseObserver.onNext(updatedAppointment.toProto())
             responseObserver.onCompleted()
-        } catch (e: Exception) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error changing appointment status: ${e.message}")
-                            .asRuntimeException()
-            )
+        } catch (failure: Exception) {
+            responseObserver.internalError("ChangeAppointmentStatus", "Error changing appointment status", failure)
         }
     }
 
     override fun predictNoShow(
-            request: PredictNoShowRequest,
-            responseObserver: StreamObserver<PredictNoShowResponse>
+        request: PredictNoShowRequest,
+        responseObserver: StreamObserver<PredictNoShowResponse>
     ) {
-        try {
-            // 1) Validate & load the appointment
-            val appointment =
-                    appointmentService.getAppointment(request.appointmentId.toLong())
-                            ?: return responseObserver.onError(
-                                    Status.NOT_FOUND
-                                            .withDescription(
-                                                    "Appointment not found: ${request.appointmentId}"
-                                            )
-                                            .asRuntimeException()
-                            )
-
-            // 2. Call ML service:
-            val mlResp =
-                    MLService.predictNoShow(
-                            patientId = appointment.patientId,
-                            providerId = appointment.providerId,
-                            appointmentId = appointment.id.toString(),
-                            startTime = appointment.startTime.toString(),
-                            appointmentType = appointment.type.toProto(),
-                            features =
-                                    mapOf(
-                                            "dayOfWeek" to appointment.startTime.dayOfWeek.name,
-                                            "timeOfDay" to
-                                                    appointment.startTime.toLocalTime().toString()
-                                    )
-                    )
-
-            // 4) Map the ML response to your RPC response
-            val grpcResp =
-                    PredictNoShowResponse.newBuilder()
-                            .setNoShowProbability(mlResp.probability)
-                            .setRiskLevel(mlResp.riskLevel) // assuming same enum
-                            .setRecommendation(mlResp.recommendation)
-                            .putAllRiskFactors(mlResp.riskFactorsMap) // if you expose them
-                            .build()
-
-            // 5) Return it
-            responseObserver.onNext(grpcResp)
-            responseObserver.onCompleted()
-        } catch (e: Exception) {
-            // Unexpected: wrap as INTERNAL
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Error predicting no-show: ${e.message}")
-                            .asRuntimeException()
-            )
-        }
+        responseObserver.onError(
+            Status.UNAVAILABLE.withDescription("Prediction is disabled").asRuntimeException()
+        )
     }
 }
