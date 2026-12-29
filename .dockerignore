@@ -1,0 +1,12 @@
+# Only the authored JVM build inputs belong in this image.
+**
+!gradlew
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+!gradle.properties
+!build.gradle.kts
+!settings.gradle.kts
+!backend/core/appointment-service/build.gradle.kts
+!backend/core/appointment-service/src/main/kotlin/**/*.kt
+!backend/core/appointment-service/src/main/resources/application.yml
+!backend/shared/protos/**/*.proto
