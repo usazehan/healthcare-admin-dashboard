@@ -21,6 +21,7 @@ import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.context.support.GenericApplicationContext
+import org.springframework.core.env.ConfigurableEnvironment
 import org.springframework.core.env.MapPropertySource
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.mock.env.MockEnvironment
@@ -68,7 +69,9 @@ class DatabaseIsolationTest {
     fun missingDatasourceFailsBeforeRefresh() {
         val database = DisposablePostgres(1, "synthetic", "unused") { true }
         val application = SpringApplication(JdbcProbe::class.java)
-        application.addInitializers({ it.beanFactory.registerSingleton("ownedPostgres", database) })
+        application.addInitializers({
+            it.beanFactory.registerSingleton("ownedPostgres", TestDatabaseSettings(database.properties) { true })
+        })
         expectRejection(application, "Missing or changed PostgreSQL test configuration")
     }
 
@@ -108,7 +111,7 @@ class DatabaseIsolationTest {
         application.webApplicationType = WebApplicationType.NONE
         application.run().use {
             assertTrue(it.environment.getProperty("spring.datasource.url") == database.properties["spring.datasource.url"])
-            assertFalse(it.environment.containsProperty("spring.flyway.url"))
+            checkFixtureUrl(it.environment, database)
             assertFalse(it.environment.containsProperty("flyway.url"))
             assertFalse("forbidden" in it.environment.activeProfiles)
             assertEquals("retained", it.environment.getProperty("unrelated.setting"))
@@ -170,6 +173,8 @@ class DatabaseIsolationTest {
     companion object {
         private val inherited = mapOf(
             "SPRING_FLYWAY_URL" to "forbidden", "FLYWAY_URL" to "forbidden",
+            "DB_TARGET_ID" to "forbidden", "MIGRATION_USERNAME" to "synthetic", "MIGRATION_PASSWORD" to "unused",
+            "POSTGRES_PASSWORD" to "unused", "DB_USERNAME" to "synthetic", "DB_PASSWORD" to "unused",
             "spring.flyway.user" to "synthetic", "Flyway-Password" to "unused",
             "Spring-Flyway-Enabled" to "true", "flyway.baselineOnMigrate" to "true",
             "SPRING_DATASOURCE_URL" to "forbidden", "spring.datasource.hikari.jdbc-url" to "forbidden",
@@ -185,6 +190,16 @@ class DatabaseIsolationTest {
             else -> error("Unknown isolation scenario")
         }
 
+        private fun checkFixtureUrl(environment: ConfigurableEnvironment, database: DisposablePostgres) {
+            val key = "spring.flyway.url"
+            val expected = database.properties.getValue("spring.datasource.url")
+            val sources = environment.propertySources
+            check(sources["systemProperties"]?.containsProperty(key) == false)
+            check(sources["systemEnvironment"]?.containsProperty(key) == false)
+            check(sources["isolated-test"]?.getProperty(key) == expected)
+            check(environment.getProperty(key) == expected)
+        }
+
         // Direct JVM entry point. Use the registered Boot hooks, with no Gradle worker filtering.
         @JvmStatic
         fun main(args: Array<String>) {
@@ -193,7 +208,10 @@ class DatabaseIsolationTest {
             if (key != null) {
                 check(System.getProperty(key) == "forbidden")
                 val application = database.application(source = JdbcProbe::class.java)
-                application.addInitializers({ check(!it.environment.containsProperty(key)) })
+                application.addInitializers({
+                    checkFixtureUrl(it.environment, database)
+                    check(!it.environment.containsProperty("flyway.url"))
+                })
                 DatabaseIsolationTest().expectRejection(application, "Unexpected database configuration in isolated test")
                 // The ownership check also inspects raw JVM properties, independent of Spring.
                 check(System.getProperty(key) == "forbidden")
@@ -208,7 +226,8 @@ class DatabaseIsolationTest {
                 val environment = context.environment
                 val source = environment.propertySources.get(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)
                 check(source != null && inherited.keys.none(source::containsProperty))
-                check(!environment.containsProperty("spring.flyway.url") && !environment.containsProperty("flyway.url"))
+                checkFixtureUrl(environment, database)
+                check(!environment.containsProperty("flyway.url"))
                 check(!environment.containsProperty("probe.imported") && "forbidden" !in environment.activeProfiles)
                 check(environment.getProperty("HAD_ISOLATION_CONTROL") == "retained")
                 check(database.properties.all { (name, value) -> environment.getProperty(name) == value })

@@ -1,18 +1,28 @@
 services:
   db:
     image: postgres:15-alpine
+    # PostgreSQL can include role names and failing SQL in diagnostics.
+    command: [postgres, -c, log_min_messages=panic, -c, log_min_error_statement=panic, -c, log_statement=none]
     environment:
       POSTGRES_DB: healthcare
       POSTGRES_USER: postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for the local PostgreSQL administrator}
       DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME for the local scheduling role}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD for the local scheduling role}
+      MIGRATION_USERNAME: ${MIGRATION_USERNAME:?Set MIGRATION_USERNAME for the separate migration role}
+      MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:?Set MIGRATION_PASSWORD for the separate migration role}
+      DB_TARGET_ID: ${DB_TARGET_ID:?Set a fresh DB_TARGET_ID for this V1 volume}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data_v1:/var/lib/postgresql/data
       - ./backend/docker/appointment-service/init.sql:/docker-entrypoint-initdb.d/01-appointments.sql:ro
     healthcheck:
-      # TCP is only available after the first-start initialization scripts finish.
-      test: ["CMD-SHELL", "PGPASSWORD=\"$$DB_PASSWORD\" psql -h 127.0.0.1 -U \"$$DB_USERNAME\" -d \"$$POSTGRES_DB\" -w -c 'SELECT 1 FROM appointments LIMIT 0' >/dev/null 2>&1"]
+      # TCP opens after bootstrap. Spring still has to verify the target and run V1.
+      test:
+        - CMD-SHELL
+        - >-
+          PGCONNECT_TIMEOUT=2 PGOPTIONS='-c statement_timeout=1000' PGPASSWORD="$$DB_PASSWORD"
+          psql -Xw -h 127.0.0.1 -U "$$DB_USERNAME" -d "$$POSTGRES_DB" -c 'SELECT 1' >/dev/null 2>&1
       interval: 3s
       timeout: 3s
       retries: 20
@@ -31,6 +41,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/healthcare
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/healthcare
+      SPRING_FLYWAY_USER: ${MIGRATION_USERNAME:?Set MIGRATION_USERNAME}
+      SPRING_FLYWAY_PASSWORD: ${MIGRATION_PASSWORD:?Set MIGRATION_PASSWORD}
+      DB_TARGET_ID: ${DB_TARGET_ID:?Set DB_TARGET_ID}
       SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: "8080"
       GRPC_SERVER_ADDRESS: 0.0.0.0
@@ -70,4 +84,4 @@ services:
       ARTIFACTS_DIR: /models
 
 volumes:
-  postgres_data:
+  postgres_data_v1:

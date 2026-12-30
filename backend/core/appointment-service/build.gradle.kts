@@ -46,6 +46,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor:1.7.3")
 
     // Database
+    implementation("org.flywaydb:flyway-core")
     implementation("org.postgresql:postgresql")
 
     // Testing
@@ -71,7 +72,9 @@ tasks.withType<Test> {
         listOf(
             "springdatasource", "springjpa", "springsqlinit", "springconfig", "springprofiles",
             "springapplicationjson", "hibernate", "jakartapersistence", "javaxpersistence",
-            "springflyway", "flyway"
+            "hikaricp", "springmainlazyinitialization", "springdatajparepositoriesbootstrapmode",
+            "springflyway", "flyway", "dbtargetid", "migrationusername", "migrationpassword",
+            "postgrespassword", "dbusername", "dbpassword"
         ).any(key::startsWith)
     }
     // A cached result cannot prove this run has a working disposable database.
@@ -143,7 +146,17 @@ val had02Required = had01Required + listOf(
     "rejectsMigrationOverride: native-enable",
     "rejectsMigrationOverride: native-disable",
     "rejectsMigrationOverride: native-baseline"
-).map { "com.healthcare.appointment.DatabaseIsolationTest.$it" }
+).map { "com.healthcare.appointment.DatabaseIsolationTest.$it" } + listOf(
+    "RealConnectionIsolationTest.productionV1SettingsRejectUnauthorizedConfiguration()",
+    "RealConnectionIsolationTest.bootRejectsUnownedAndRedirectedConnections(CapturedOutput)",
+    "RealConnectionIsolationTest.directJvmCannotRedirectMigration()",
+    "MigrationIntegrationTest.bootstrapAndV1UseSeparateRestrictedLogins(CapturedOutput)",
+    "MigrationIntegrationTest.historyCommitFailureRollsBackAndRetries(CapturedOutput)",
+    "MigrationIntegrationTest.migrationAndHistoryLocksAreBounded(CapturedOutput)",
+    "MigrationIntegrationTest.rejectsMissingTargetAndUnknownSchema(CapturedOutput)",
+    "MigrationIntegrationTest.rejectsHistorySchemaAndPrivilegeDrift(CapturedOutput)",
+    "MigrationIntegrationTest.realRpcAndHealthFailuresKeepMarkersPrivate(CapturedOutput)"
+).map { "com.healthcare.appointment.$it" }
 
 var testStartedAt: Long? = null
 tasks.test {
