@@ -1,12 +1,18 @@
 package com.healthcare.appointment
 
+import java.nio.file.Path
 import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito
 import org.springframework.beans.factory.BeanCreationException
 import org.springframework.boot.SpringApplication
@@ -92,6 +98,7 @@ class DatabaseIsolationTest {
         val environment = StandardEnvironment()
         environment.propertySources.replace("systemProperties", MapPropertySource("systemProperties", mapOf(
             "spring.datasource.url" to "forbidden", "spring.jpa.hibernate.ddl-auto" to "update",
+            "spring.flyway.url" to "forbidden", "flyway.url" to "forbidden",
             "spring.profiles.active" to "forbidden", "spring.config.location" to "file:/forbidden",
             "spring.application.json" to """{"spring":{"datasource":{"url":"forbidden"}}}""",
             "unrelated.setting" to "retained"
@@ -101,8 +108,112 @@ class DatabaseIsolationTest {
         application.webApplicationType = WebApplicationType.NONE
         application.run().use {
             assertTrue(it.environment.getProperty("spring.datasource.url") == database.properties["spring.datasource.url"])
+            assertFalse(it.environment.containsProperty("spring.flyway.url"))
+            assertFalse(it.environment.containsProperty("flyway.url"))
             assertFalse("forbidden" in it.environment.activeProfiles)
             assertEquals("retained", it.environment.getProperty("unrelated.setting"))
+        }
+    }
+
+    @ParameterizedTest(name = "rejectsMigrationOverride: {0}")
+    @CsvSource(
+        "spring-url, spring.flyway.url, forbidden",
+        "spring-user, SPRING_FLYWAY_USER, synthetic",
+        "spring-password, Spring-Flyway-Password, unused",
+        "spring-enable, spring.flyway.enabled, true",
+        "spring-disable, spring.flyway.enabled, false",
+        "spring-baseline, spring.flyway.baseline-on-migrate, true",
+        "native-url, flyway.url, forbidden",
+        "native-user, FLYWAY_USER, synthetic",
+        "native-password, Flyway-Password, unused",
+        "native-enable, flyway.enabled, true",
+        "native-disable, flyway.enabled, false",
+        "native-baseline, FLYWAY_BASELINE_ON_MIGRATE, true"
+    )
+    fun rejectsMigrationOverride(scenario: String, key: String, value: String) {
+        require(scenario.isNotBlank())
+        reject("Unexpected database configuration in isolated test", mapOf(key to value))
+    }
+
+    @Test
+    fun gradleWorkerFiltersInheritedSettings() {
+        assumeTrue(System.getProperty("had.test.launchControl") != null, "Requires a Gradle test worker")
+        // Read the worker's OS environment directly, before starting Spring.
+        assertTrue(inherited.keys.none { System.getenv(it) != null })
+        if (java.lang.Boolean.getBoolean("had.test.launchControl")) {
+            assertTrue(System.getenv("HAD_ISOLATION_CONTROL") == "retained")
+        }
+    }
+
+    @ParameterizedTest(name = "directLaunch: {0}")
+    @ValueSource(strings = ["os-environment", "spring-property", "native-property"])
+    fun directLaunch(scenario: String) {
+        val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+        val classpath = System.getProperty("had.test.classpath", System.getProperty("java.class.path"))
+        val command = mutableListOf(java, "-cp", classpath)
+        propertyKey(scenario)?.let { command.add("-D$it=forbidden") }
+        val child = ProcessBuilder(command + listOf(javaClass.name, scenario)).apply {
+            environment().clear()
+            if (scenario == "os-environment") environment().putAll(inherited)
+            environment()["HAD_ISOLATION_CONTROL"] = "retained"
+            redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            redirectError(ProcessBuilder.Redirect.DISCARD)
+        }.start()
+        try {
+            assertTrue(child.waitFor(30, TimeUnit.SECONDS), "Isolation probe timed out")
+            assertEquals(0, child.exitValue(), "Isolation probe failed")
+        } finally {
+            if (child.isAlive) child.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+
+    companion object {
+        private val inherited = mapOf(
+            "SPRING_FLYWAY_URL" to "forbidden", "FLYWAY_URL" to "forbidden",
+            "spring.flyway.user" to "synthetic", "Flyway-Password" to "unused",
+            "Spring-Flyway-Enabled" to "true", "flyway.baselineOnMigrate" to "true",
+            "SPRING_DATASOURCE_URL" to "forbidden", "spring.datasource.hikari.jdbc-url" to "forbidden",
+            "SPRING_JPA_HIBERNATE_DDL_AUTO" to "update", "SPRING_SQL_INIT_MODE" to "always",
+            "SPRING_PROFILES_ACTIVE" to "forbidden", "SPRING_CONFIG_IMPORT" to "classpath:/missing-probe.yml",
+            "SPRING_APPLICATION_JSON" to """{"probe":{"imported":true}}"""
+        )
+
+        private fun propertyKey(scenario: String) = when (scenario) {
+            "os-environment" -> null
+            "spring-property" -> "spring.flyway.url"
+            "native-property" -> "flyway.url"
+            else -> error("Unknown isolation scenario")
+        }
+
+        // Direct JVM entry point. Use the registered Boot hooks, with no Gradle worker filtering.
+        @JvmStatic
+        fun main(args: Array<String>) {
+            val key = propertyKey(args.single())
+            val database = DisposablePostgres(1, "synthetic", "unused") { true }
+            if (key != null) {
+                check(System.getProperty(key) == "forbidden")
+                val application = database.application(source = JdbcProbe::class.java)
+                application.addInitializers({ check(!it.environment.containsProperty(key)) })
+                DatabaseIsolationTest().expectRejection(application, "Unexpected database configuration in isolated test")
+                // The ownership check also inspects raw JVM properties, independent of Spring.
+                check(System.getProperty(key) == "forbidden")
+                return
+            }
+
+            check(System.getenv("HAD_ISOLATION_CONTROL") == "retained")
+            check(inherited.all { (name, value) -> System.getenv(name) == value })
+            val application = database.application(source = NoDatabase::class.java)
+            application.webApplicationType = WebApplicationType.NONE
+            application.run().use { context ->
+                val environment = context.environment
+                val source = environment.propertySources.get(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)
+                check(source != null && inherited.keys.none(source::containsProperty))
+                check(!environment.containsProperty("spring.flyway.url") && !environment.containsProperty("flyway.url"))
+                check(!environment.containsProperty("probe.imported") && "forbidden" !in environment.activeProfiles)
+                check(environment.getProperty("HAD_ISOLATION_CONTROL") == "retained")
+                check(database.properties.all { (name, value) -> environment.getProperty(name) == value })
+                check(inherited.all { (name, value) -> System.getenv(name) == value })
+            }
         }
     }
 

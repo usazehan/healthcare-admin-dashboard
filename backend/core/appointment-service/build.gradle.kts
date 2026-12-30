@@ -1,5 +1,6 @@
 import com.google.protobuf.gradle.*
 import org.springframework.boot.gradle.tasks.bundling.BootJar
+import java.time.Instant
 import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
@@ -60,12 +61,18 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Exercise the filter even when the developer hasn't supplied any of these keys.
+    for (probe in listOf("SPRING_FLYWAY_URL", "FLYWAY_URL", "spring.datasource.hikari.jdbc-url")) {
+        environment.putIfAbsent(probe, "forbidden")
+    }
     // Limit the test worker's inherited configuration. IDE runs also have the Boot guard.
     environment.keys.removeIf { name ->
-        val key = name.uppercase().replace("_", "")
-        listOf("SPRINGDATASOURCE", "SPRINGJPA", "SPRINGSQLINIT", "SPRINGCONFIG", "SPRINGPROFILES",
-            "SPRINGAPPLICATIONJSON", "HIBERNATE", "JAKARTAPERSISTENCE", "JAVAXPERSISTENCE")
-            .any(key::startsWith)
+        val key = name.lowercase().filter(Char::isLetterOrDigit)
+        listOf(
+            "springdatasource", "springjpa", "springsqlinit", "springconfig", "springprofiles",
+            "springapplicationjson", "hibernate", "jakartapersistence", "javaxpersistence",
+            "springflyway", "flyway"
+        ).any(key::startsWith)
     }
     // A cached result cannot prove this run has a working disposable database.
     outputs.upToDateWhen { false }
@@ -99,60 +106,96 @@ tasks.named("compileKotlin") {
 
 // Require a new test execution and fresh JUnit XML only for the milestone gate.
 // Individual "test --tests …" runs remain available.
+// Match Gradle 8.14's full classname and display name, including injected parameters.
 val had01Required = setOf(
-    "DatabaseIsolationTest.defaultConfigHasNoDatabaseFallbackOrAutomaticDdl",
-    "DatabaseIsolationTest.missingDockerFailsBeforeApplicationStartup",
-    "DatabaseIsolationTest.missingDatasourceFailsBeforeRefresh",
-    "DatabaseIsolationTest.redirectedDatasourceFailsBeforeRefresh",
-    "DatabaseIsolationTest.missingContainerProofFailsBeforeRefresh",
-    "DatabaseIsolationTest.unconfiguredBootTestCannotInitializeDatabase",
-    "DatabaseIsolationTest.inheritedConfigurationCannotRedirectDisposableDatabase",
-    "DisposablePostgresCleanupTest.preservesOriginalFailureWhenCleanupFails",
-    "DisposablePostgresCleanupTest.reportsStandaloneCleanupFailure",
-    "DisposablePostgresCleanupTest.recoversCreatedAndExitedContainersAfterFailedLaunch",
-    "DisposablePostgresCleanupTest.rejectsUnverifiedCleanupTargets",
-    "HealthControllerTest.databaseFailureReturnsOnlyDown",
-    "RpcDiagnosticsTest.unexpectedRpcFailureLogsSafeDiagnostics",
-    "RpcDiagnosticsTest.invalidSqlStateIsNotLogged",
-    "ListenerIntegrationTest.listenersServeAndRebindWithoutOutboundRequests",
-    "ListenerIntegrationTest.restrictedRoleCanWriteAndCancelWithReflection"
+    "DatabaseIsolationTest.defaultConfigHasNoDatabaseFallbackOrAutomaticDdl()",
+    "DatabaseIsolationTest.missingDockerFailsBeforeApplicationStartup()",
+    "DatabaseIsolationTest.missingDatasourceFailsBeforeRefresh()",
+    "DatabaseIsolationTest.redirectedDatasourceFailsBeforeRefresh()",
+    "DatabaseIsolationTest.missingContainerProofFailsBeforeRefresh()",
+    "DatabaseIsolationTest.unconfiguredBootTestCannotInitializeDatabase()",
+    "DatabaseIsolationTest.inheritedConfigurationCannotRedirectDisposableDatabase()",
+    "DisposablePostgresCleanupTest.preservesOriginalFailureWhenCleanupFails()",
+    "DisposablePostgresCleanupTest.reportsStandaloneCleanupFailure()",
+    "DisposablePostgresCleanupTest.recoversCreatedAndExitedContainersAfterFailedLaunch()",
+    "DisposablePostgresCleanupTest.rejectsUnverifiedCleanupTargets()",
+    "HealthControllerTest.databaseFailureReturnsOnlyDown()",
+    "RpcDiagnosticsTest.unexpectedRpcFailureLogsSafeDiagnostics()",
+    "RpcDiagnosticsTest.invalidSqlStateIsNotLogged()",
+    "ListenerIntegrationTest.listenersServeAndRebindWithoutOutboundRequests(CapturedOutput)",
+    "ListenerIntegrationTest.restrictedRoleCanWriteAndCancelWithReflection(CapturedOutput)"
 ).map { "com.healthcare.appointment.$it" }.toSet()
+
+val had02Required = had01Required + listOf(
+    "gradleWorkerFiltersInheritedSettings()",
+    "directLaunch: os-environment",
+    "directLaunch: spring-property",
+    "directLaunch: native-property",
+    "rejectsMigrationOverride: spring-url",
+    "rejectsMigrationOverride: spring-user",
+    "rejectsMigrationOverride: spring-password",
+    "rejectsMigrationOverride: spring-enable",
+    "rejectsMigrationOverride: spring-disable",
+    "rejectsMigrationOverride: spring-baseline",
+    "rejectsMigrationOverride: native-url",
+    "rejectsMigrationOverride: native-user",
+    "rejectsMigrationOverride: native-password",
+    "rejectsMigrationOverride: native-enable",
+    "rejectsMigrationOverride: native-disable",
+    "rejectsMigrationOverride: native-baseline"
+).map { "com.healthcare.appointment.DatabaseIsolationTest.$it" }
 
 var testStartedAt: Long? = null
 tasks.test {
-    doFirst { testStartedAt = System.currentTimeMillis() }
+    doFirst {
+        // java.class.path in a Gradle worker may contain only the worker bootstrap.
+        systemProperty("had.test.classpath", classpath.asPath)
+        systemProperty("had.test.launchControl", System.getenv("HAD_ISOLATION_CONTROL") != null)
+        testStartedAt = System.currentTimeMillis()
+    }
 }
 
-tasks.register("verifyHad01") {
+fun registerGate(name: String, milestone: String, required: Set<String>) = tasks.register(name) {
     group = "verification"
-    description = "Run the tests and require fresh, passing evidence for every HAD-01 regression."
+    description = "Require fresh, passing evidence for the current $milestone regression list."
     dependsOn(tasks.test)
     val reports = tasks.test.get().reports.junitXml.outputLocation
     doLast {
-        val start = testStartedAt ?: throw GradleException("HAD-01 tests did not run (excluded, skipped or NO-SOURCE)")
+        val start = testStartedAt ?: throw GradleException("$milestone tests did not run (excluded, skipped or NO-SOURCE)")
         val parser = DocumentBuilderFactory.newInstance().apply {
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         }.newDocumentBuilder()
-        val passed = mutableSetOf<String>()
-        val rejected = mutableSetOf<String>()
+        val seen = mutableSetOf<String>()
+        val rejected = mutableListOf<String>()
         reports.get().asFile.listFiles().orEmpty()
-            .filter { it.name.startsWith("TEST-") && it.extension == "xml" && it.lastModified() >= start }
+            .filter { it.name.startsWith("TEST-") && it.extension == "xml" }
             .forEach { file ->
-                val cases = parser.parse(file).getElementsByTagName("testcase")
+                val suite = parser.parse(file).documentElement
+                // Copying a previous passing report can give it a fresh modification time.
+                val timestamp = runCatching { Instant.parse(suite.getAttribute("timestamp")).toEpochMilli() }.getOrNull()
+                if (timestamp == null || timestamp < start || file.lastModified() < start) {
+                    throw GradleException("$milestone stale JUnit report or missing timestamp")
+                }
+                val cases = suite.getElementsByTagName("testcase")
+                if (suite.tagName != "testsuite" || suite.getAttribute("tests").toIntOrNull() != cases.length) {
+                    throw GradleException("$milestone incomplete JUnit report")
+                }
                 for (index in 0 until cases.length) {
                     val case = cases.item(index) as org.w3c.dom.Element
-                    val id = case.getAttribute("classname") + "." + case.getAttribute("name").substringBefore('(')
-                    if (listOf("skipped", "failure", "error").any { case.getElementsByTagName(it).length > 0 }) {
-                        rejected.add(id)
-                    } else {
-                        passed.add(id)
+                    val id = case.getAttribute("classname") + "." + case.getAttribute("name")
+                    if (id !in required) continue
+                    if (!seen.add(id)) rejected.add("duplicate $id")
+                    for (status in listOf("skipped", "failure", "error")) {
+                        if (case.getElementsByTagName(status).length > 0) rejected.add("$status $id")
                     }
                 }
             }
-        val missing = had01Required - (passed - rejected)
-        if (missing.isNotEmpty()) {
-            throw GradleException("HAD-01 missing, stale, filtered, skipped or failed tests: " + missing.joinToString())
-        }
-        logger.lifecycle("HAD-01 verified ${had01Required.size} required tests in fresh JUnit reports")
+        for (id in required - seen) rejected.add("missing $id")
+        if (rejected.isNotEmpty()) throw GradleException("$milestone rejected JUnit evidence: " + rejected.joinToString())
+        logger.lifecycle("$milestone verified ${seen.size}/${required.size} required cases in fresh JUnit reports")
+        if (milestone == "HAD-02") logger.lifecycle("HAD-02 acceptance 02a–02e is pending")
     }
 }
+
+registerGate("verifyHad01", "HAD-01", had01Required)
+registerGate("verifyHad02", "HAD-02", had02Required)
