@@ -129,6 +129,17 @@ val had01Required = setOf(
     "ListenerIntegrationTest.restrictedRoleCanWriteAndCancelWithReflection(CapturedOutput)"
 ).map { "com.healthcare.appointment.$it" }.toSet()
 
+// Fixed acceptance labels, independent of the test provider and domain enums.
+val lifecycleMatrix = buildSet {
+    for (state in listOf("SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW")) {
+        for (action in listOf("CONFIRM", "EDIT", "CANCEL", "COMPLETE", "NO_SHOW")) {
+            for (moment in listOf("BEFORE_START", "AT_START", "INSIDE", "AT_END", "AFTER_END")) {
+                add("com.healthcare.appointment.AppointmentLifecycleTest.matrix $state $action $moment")
+            }
+        }
+    }
+}
+
 val had02Required = had01Required + listOf(
     "gradleWorkerFiltersInheritedSettings()",
     "directLaunch: os-environment",
@@ -155,8 +166,38 @@ val had02Required = had01Required + listOf(
     "MigrationIntegrationTest.migrationAndHistoryLocksAreBounded(CapturedOutput)",
     "MigrationIntegrationTest.rejectsMissingTargetAndUnknownSchema(CapturedOutput)",
     "MigrationIntegrationTest.rejectsHistorySchemaAndPrivilegeDrift(CapturedOutput)",
-    "MigrationIntegrationTest.realRpcAndHealthFailuresKeepMarkersPrivate(CapturedOutput)"
-).map { "com.healthcare.appointment.$it" }
+    "MigrationIntegrationTest.realRpcAndHealthFailuresKeepMarkersPrivate(CapturedOutput)",
+    "AppointmentLifecycleTest.bookingConfirmationAndReschedule()",
+    "AppointmentLifecycleTest.intrinsicErrorsPrecedeAbsenceAndStaleness()",
+    "AppointmentLifecycleTest.cancellationPreservesTextAndRejectsStaleAndFreshWrites()",
+    "AppointmentLifecycleTest.elapsedUnchangedEditChecksVersionThenOriginalTime()",
+    "AppointmentLifecycleTest.proposedStartIsCheckedOnlyForEditableVisits()",
+    "AppointmentLifecycleTest.identicalEditAdvancesVersionAndAudit()",
+    "AppointmentLifecycleTest.emptyEditTextClearsBothFields()",
+    "AppointmentLifecycleTest.everyActionCanReachButNeverExceedTheVersionCeiling()",
+    "AppointmentLifecycleTest.versionCeilingDoesNotMaskEarlierFailures()",
+    "AppointmentValidationTest.rejectsLeadingZero()",
+    "AppointmentValidationTest.acceptsCanonicalPositiveLongIdsOnly()",
+    "AppointmentValidationTest.preservesCaseAndEnforcesBothReferenceBoundaries()",
+    "AppointmentValidationTest.acceptsOnlyTheFiveNamedTypes()",
+    "AppointmentValidationTest.rejectsEveryNonemptyResource()",
+    "AppointmentValidationTest.normalizesAbsentTextAndPreservesWhitespace()",
+    "AppointmentValidationTest.countsReasonAndNotesByCodePoint()",
+    "AppointmentValidationTest.rejectsNulAndUnpairedSurrogatesInAllText()",
+    "AppointmentValidationTest.measuresCancellationBeforeTrimming()",
+    "AppointmentValidationTest.requiresBoundedExpectedVersionForEveryMutation()",
+    "AppointmentValidationTest.rejectsUnsupportedGenericTargets()",
+    "AppointmentValidationTest.diagnosticsContainOnlySafeCategories()",
+    "AppointmentTimeTest.convertsAcrossMidnightWithDifferentOffsets()",
+    "AppointmentTimeTest.rejectsEqualOrReversedInstantsRegardlessOfLocalTime()",
+    "AppointmentTimeTest.rejectsInvalidCalendarsTimesAndOffsetShapes()",
+    "AppointmentTimeTest.guardsConversionAndFormattingBounds()",
+    "AppointmentTimeTest.acceptsExactMicrosecondsWithoutRounding()",
+    "AppointmentTimeTest.requiresStrictlyFutureStartOnTheMicrosecondGrid()",
+    "AppointmentTimeTest.samplesOnceForEachTimeDependentDecision()",
+    "AppointmentTimeTest.validatesAndChecksAuthoritativeVersionBeforeSampling()",
+    "AppointmentTimeTest.clockZoneCannotChangeAnInstant()"
+).map { "com.healthcare.appointment.$it" } + lifecycleMatrix
 
 var testStartedAt: Long? = null
 tasks.test {
