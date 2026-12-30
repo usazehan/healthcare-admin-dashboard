@@ -28,7 +28,7 @@ class TestDatabaseGuard :
             val safe = source.propertyNames.filterNot { key ->
                 val normalized = key.lowercase().filter(Char::isLetterOrDigit)
                 isPersistenceSetting(normalized) || normalized.startsWith("springconfig") ||
-                    normalized.startsWith("springprofiles") || normalized == "springapplicationjson"
+                    normalized.startsWith("springprofiles") || normalized.startsWith("springapplicationjson")
             }.associateWith { source.getProperty(it)!! }
             sources.replace(name, if (source is SystemEnvironmentPropertySource) {
                 SystemEnvironmentPropertySource(name, safe)
@@ -50,5 +50,6 @@ class TestDatabaseGuard :
 }
 
 internal fun isPersistenceSetting(normalized: String) = listOf(
-    "springdatasource", "springjpa", "springsqlinit", "hibernate", "jakartapersistence", "javaxpersistence"
+    "springdatasource", "springjpa", "springsqlinit", "hibernate", "jakartapersistence", "javaxpersistence",
+    "springflyway", "flyway"
 ).any(normalized::startsWith)
