@@ -81,7 +81,7 @@ Docker builds the exact executable JAR with the committed Gradle wrapper and Jav
 
 Flyway 9.22.3 uses a session advisory lock with `postgresql.transactional-lock=false`. This lets transactional V1 SQL and the history insert use the same transaction. The migration driver has a 2-second connection timeout, 4-second login timeout and 12-second socket timeout. PostgreSQL limits a statement to 8 seconds and a database lock wait to 3 seconds. Flyway retries the history lock three times. These are per-operation limits. The runtime socket timeout stays at 3 seconds for outage detection.
 
-Subsequent starts validate the same project. Editing the bootstrap SQL or environment does not rotate existing credentials or reinitialize a volume. Leave earlier `postgres_data` volumes untouched. Reserve a separate fresh `postgres_data_v2` target for future authorized work. There is no V2 migration, legacy conversion or scheduling behavior change here. HAD-02 acceptance 02a–02e remains pending.
+Subsequent starts validate the same project. Editing the bootstrap SQL or environment does not rotate existing credentials or reinitialize a volume. Leave earlier `postgres_data` volumes untouched. V1 remains the only packaged and active migration. The V2 rehearsal below runs solely on disposable test instances. HAD-02 acceptance 02a–02e remains pending.
 
 The internal appointment RPCs remain unauthenticated, including reflection. `PredictNoShow` returns `UNAVAILABLE` immediately. `ML_SERVICE_URL` and `ML_SERVICE_PORT` reserve `prediction-service:50051` for later. The application creates no scoring channel. The optional Python images and their actual listeners remain unverified. Profiles do not enable scoring. Validate configuration only, for example with
 
@@ -101,7 +101,7 @@ The [smoke test](scripts/smoke.sh) checks both Compose files and all profile com
 
 The script creates private, single-run settings with `umask 077` in an ignored `build/had02.*` directory excluded from Docker builds. Its exit handler removes these settings, the project containers and network. It keeps the application image through recreation, then checks ownership before removing only its temporary tag and verifying the tag is gone. Smoke volumes remain and are never reused. Earlier runs' resources and the developer's reusable settings stay separate.
 
-For JVM verification use JDK 17, the committed wrapper and local Docker. Run both gates together. The cumulative `verifyHad02` gate requires all 16 HAD-01 cases, 16 first-change isolation cases and the new V1 scenarios in fresh JUnit XML. Missing, filtered, skipped, failed or stale evidence fails verification.
+For JVM verification use JDK 17, the committed wrapper and local Docker. Run both gates together. The cumulative `verifyHad02` gate requires 216 identities in fresh JUnit XML, including the original 196 (which already include all 16 HAD-01 cases) and 20 rehearsal tests. Missing, filtered, skipped, failed or stale evidence fails verification.
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
@@ -115,6 +115,21 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 ```
 
 For a targeted run use `./gradlew :backend:core:appointment-service:test --tests '*HealthControllerTest'`. Inspect `backend/core/appointment-service/build/reports/tests/test/index.html` for names and counts. Only in a disposable source copy, prepend `:backend:core:appointment-service:clean` to the verification and JAR tasks. The separate example check `python3 docs/specs/check_examples.py` requires Python 3.9+ and IANA data.
+
+### Rehearse V2 on synthetic copies only
+
+Run the gates above in a clean copy. For focused feedback use `./gradlew :backend:core:appointment-service:test --tests 'com.healthcare.appointment.migration.*'`. No database URL, developer settings or volume is needed. The [test-only SQL and digest](backend/core/appointment-service/src/test/resources/had02-rehearsal/) are outside the startup migration path. Compare the raw SQL SHA-256 with the independently reviewed candidate manifest before any separately authorized promotion. Changed bytes require another rehearsal. Flyway's history checksum is a separate check.
+
+1. The fixture verifies each fresh PostgreSQL 15 container, local socket, loopback port, label and temporary storage. It checks the login and target on physical connections. The migration role owns the application schema objects, the runtime role performs ordinary writes, and administration stays outside Spring and Flyway.
+2. The empty path executes published V1. The populated path stops writers, locks a synthetic historyless source and records the verified schema, binary table export, identity sequence and comparison state in memory. It restores only those application objects into a separate empty peer with its own bootstrap identity and grants. The source stays unchanged.
+3. Inspect the restored copy read-only before creating history. The fixture records America/Chicago for both visit columns and UTC for both audit columns. These are synthetic source facts. Never infer a missing zone from clinic or machine settings. Stop on unknown shape, history, grants, ordinals, references, text, unsafe sequence, unrepresentable or ambiguous time, gap, interval or active overlap. Obtain authoritative evidence before correcting only a working copy, then repeat the entire inspection.
+4. Only this verified historyless peer may receive one explicit Flyway baseline at 1. It records a baseline with no V1 checksum. The locked pass rechecks the input and binds the four time resolutions to the current transaction. Verify all values, sequence position, grants, both exclusions and successful V2 history together. Compare a real PostgreSQL restart with a separate no-op Flyway rerun, then check generated IDs. Keep writers stopped throughout conversion and recovery.
+
+**Private diagnostics and recovery.** Review the local test report for failure categories, affected column counts, checkpoint and SQLSTATE. Keep values, SQL, exception chains, credentials and raw server output out of reports. PostgreSQL suppresses ordinary error output and statement logging in this fixture. The privacy probe verifies a startup capture control and checks sanitized client and application errors. A missing control is inconclusive.
+
+The repository owner must explicitly authorize recovery. This rehearsal's D8 authority covers only newly created, verified synthetic instances. After a fault, use a new connection to compare the full pre-attempt state, including the independent sequence, baseline if present, history and released locks. Retry identical bytes only after proving rollback and removing the transient fault. Independently restore the retained snapshot to another verified empty peer and repeat all checks. Stop on any unexplained difference. Never restore over a database, mix writers, silently downgrade or touch retained volumes.
+
+Any future cutover needs separate approval and a choice between a reviewed forward repair and a rehearsed restore. Before restoring, freeze writes, preserve the failed state and inventory all writes since the snapshot. Reconcile their IDs, versions, times and outcomes against authoritative records, review conflicts and verify an approved replay on the restored copy before considering a switch. Keep old and new writers isolated until verification and sign-off.
 
 ### Adding a database integration test
 
