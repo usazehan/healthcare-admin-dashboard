@@ -140,6 +140,31 @@ val lifecycleMatrix = buildSet {
     }
 }
 
+val rehearsalRequired = listOf(
+    "AppointmentMigrationTest.reviewedRehearsalIsAvailable()",
+    "AppointmentMigrationTest.refusesUnownedAndMismatchedTargetsBeforeHistory()",
+    "AppointmentMigrationTest.emptyV1AndRestoredLegacyConvergeAcrossRestarts()",
+    "AppointmentMigrationTest.preservesInstantsInTokyoSession()",
+    "AppointmentMigrationTest.rejectsMismatchedResolvedTimes()",
+    "AppointmentMigrationTest.populatedV1RejectsMissingProvenance()",
+    "AppointmentMigrationTest.rejectsIncompleteAndStaleProofThenRestoresToAnotherPeer()",
+    "AppointmentMigrationTest.detectsChangedInputDuringLockedRecheck()",
+    "AppointmentMigrationTest.verifiedRowsStayLockedAgainstCompetingInsert()",
+    "PreflightRejectionTest.rejectsFoldAtTheResolver()",
+    "PreflightRejectionTest.refusesUnsafeValuesAndIntervals()",
+    "PreflightRejectionTest.refusesMissingOrAmbiguousTimeEvidence()",
+    "PreflightRejectionTest.refusesSchemaHistoryAndGrantDrift()",
+    "PreflightRejectionTest.checksIdentityProgressionWithoutAdvancing()",
+    "MigrationRecoveryTest.rollbackDuringTimeConversion()",
+    "MigrationRecoveryTest.rollbackDuringExclusionInstallation()",
+    "MigrationRecoveryTest.rollbackWithHistoryPending()",
+    "AppointmentExclusionTest.immediatePartialGistMetadata()",
+    "AppointmentExclusionTest.boundaryWritesRequireChecksAndNonNulls()",
+    "AppointmentExclusionTest.activeMatrixAndTerminalReuse()",
+    "AppointmentExclusionTest.racingInsertsAndEditsReachPostgresTogether()",
+    "MigrationPrivacyTest.restrictedFailuresStayPrivate(CapturedOutput)"
+).map { "com.healthcare.appointment.migration.$it" }
+
 val had02Required = had01Required + listOf(
     "gradleWorkerFiltersInheritedSettings()",
     "directLaunch: os-environment",
@@ -197,7 +222,7 @@ val had02Required = had01Required + listOf(
     "AppointmentTimeTest.samplesOnceForEachTimeDependentDecision()",
     "AppointmentTimeTest.validatesAndChecksAuthoritativeVersionBeforeSampling()",
     "AppointmentTimeTest.clockZoneCannotChangeAnInstant()"
-).map { "com.healthcare.appointment.$it" } + lifecycleMatrix
+).map { "com.healthcare.appointment.$it" } + lifecycleMatrix + rehearsalRequired
 
 var testStartedAt: Long? = null
 tasks.test {
